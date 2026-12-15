@@ -1,6 +1,7 @@
 """Fonctions utiles pour les paliers 2 (MLP) et 3 (CNN) : jour 4, fiche 15.
 
 - build_mlp    : construit un MLP Keras paramétrable
+- build_cnn    : construit un CNN Keras paramétrable (palier 3)
 - plot_history : trace les courbes loss / erreur (entraînement et validation)
 - run          : fait un essai complet (graine, compilation, entraînement chronométré,
                  courbes, ligne dans le tableau de résultats)
@@ -34,6 +35,30 @@ def build_mlp(hidden=(256,), dropout=0.0, batchnorm=False):
             model.add(keras.layers.Dense(n, activation="relu"))
         if dropout > 0:
             model.add(keras.layers.Dropout(dropout))
+    model.add(keras.layers.Dense(10, activation="softmax"))
+    return model
+
+
+def build_cnn(filtres=(32, 64), pooling=True, dropout=0.0, augment=None):
+    """CNN pour des images 28 x 28 x 1 et 10 classes (palier 3).
+
+    filtres  : nombre de filtres de chaque couche Conv2D (3 x 3, ReLU), ex. (32, 64)
+    pooling  : True pour un MaxPooling2D(2) après chaque convolution
+    dropout  : taux de dropout juste avant la couche Dense finale (0 = pas de dropout)
+    augment  : une couche (ou un petit Sequential) d'augmentation placée juste après
+               l'entrée, ex. RandomRotation ; elle n'agit que pendant l'entraînement
+    """
+    model = keras.Sequential(name="cnn")
+    model.add(keras.Input(shape=(28, 28, 1)))
+    if augment is not None:
+        model.add(augment)
+    for f in filtres:
+        model.add(keras.layers.Conv2D(f, kernel_size=3, activation="relu"))
+        if pooling:
+            model.add(keras.layers.MaxPooling2D(pool_size=2))
+    model.add(keras.layers.Flatten())
+    if dropout > 0:
+        model.add(keras.layers.Dropout(dropout))
     model.add(keras.layers.Dense(10, activation="softmax"))
     return model
 
