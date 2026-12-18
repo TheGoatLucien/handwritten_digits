@@ -1,2 +1,105 @@
+<!DOCTYPE html>
+<html lang="fr">
 <!-- Page d'accueil (jour 12) : un formulaire d'envoi de fichier + l'affichage du résultat.
      Bonus (jour 13, fiche 24) : un <canvas> pour dessiner son chiffre. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reconnaissance de chiffres manuscrits</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 560px; margin: 40px auto; padding: 0 16px; color: #222; }
+    h1 { font-size: 1.4rem; }
+    form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 16px 0; }
+    #apercu { width: 112px; height: 112px; image-rendering: pixelated; background: #000; display: none; }
+    .erreur { color: #b00020; font-weight: 600; }
+    .chiffre { font-size: 3rem; font-weight: 700; margin: 0; }
+    .barre { display: grid; grid-template-columns: 1.5em 1fr 4.5em; gap: 8px; align-items: center; margin: 3px 0; }
+    .fond { background: #eee; height: 14px; border-radius: 3px; }
+    .plein { background: #9aa5b1; height: 100%; border-radius: 3px; }
+    .gagnant { font-weight: 700; }
+    .gagnant .plein { background: #2563eb; }
+    .note { color: #666; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <h1>Quel chiffre est sur l'image ?</h1>
+  <p class="note">Envoie une image au format MNIST : 28 × 28 pixels, chiffre blanc sur fond noir.</p>
+
+  <!-- Sans JavaScript, ce formulaire marche aussi : Flask renvoie alors cette page avec le résultat -->
+  <form id="formulaire" action="/predict" method="post" enctype="multipart/form-data">
+    <input type="file" name="file" id="fichier" accept="image/*">
+    <button type="submit">Prédire</button>
+  </form>
+  <img id="apercu" alt="image envoyée">
+
+  <!-- Bonus (jour 13) : un <canvas> pour dessiner le chiffre viendra ici,
+       et enverra son image à la même route /predict -->
+
+  <div id="resultat">
+    {% if erreur %}
+      <p class="erreur">{{ erreur }}</p>
+    {% elif resultat %}
+      <p>Le modèle pense que c'est un :</p>
+      <p class="chiffre">{{ resultat.prediction }}</p>
+      <p>avec une probabilité de {{ "%.2f"|format(100 * resultat.confiance) }} %</p>
+      {% for p in resultat.probabilites %}
+        <div class="barre {% if loop.index0 == resultat.prediction %}gagnant{% endif %}">
+          <span>{{ loop.index0 }}</span>
+          <div class="fond"><div class="plein" style="width: {{ 100 * p }}%"></div></div>
+          <span>{{ "%.2f"|format(100 * p) }} %</span>
+        </div>
+      {% endfor %}
+    {% endif %}
+  </div>
+
+  <script>
+    // Avec JavaScript : on envoie le fichier sans recharger la page et on affiche la réponse JSON
+    const formulaire = document.getElementById("formulaire");
+    const zone = document.getElementById("resultat");
+    const apercu = document.getElementById("apercu");
+
+    document.getElementById("fichier").addEventListener("change", (e) => {
+      const f = e.target.files[0];
+      if (f) { apercu.src = URL.createObjectURL(f); apercu.style.display = "block"; }
+    });
+
+    formulaire.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      zone.textContent = "Calcul en cours…";
+      try {
+        const reponse = await fetch("/predict", {
+          method: "POST",
+          body: new FormData(formulaire),
+          headers: { "Accept": "application/json" },
+        });
+        afficher(await reponse.json());
+      } catch {
+        afficher({ erreur: "Le serveur ne répond pas." });
+      }
+    });
+
+    function afficher(donnees) {
+      zone.innerHTML = "";
+      if (donnees.erreur) {
+        const p = document.createElement("p");
+        p.className = "erreur";
+        p.textContent = donnees.erreur;
+        zone.append(p);
+        return;
+      }
+      zone.insertAdjacentHTML("beforeend",
+        `<p>Le modèle pense que c'est un :</p>
+         <p class="chiffre">${donnees.prediction}</p>
+         <p>avec une probabilité de ${(100 * donnees.confiance).toFixed(2)} %</p>`);
+      donnees.probabilites.forEach((p, chiffre) => {
+        const ligne = document.createElement("div");
+        ligne.className = "barre" + (chiffre === donnees.prediction ? " gagnant" : "");
+        ligne.innerHTML = `<span>${chiffre}</span>
+          <div class="fond"><div class="plein" style="width: ${100 * p}%"></div></div>
+          <span>${(100 * p).toFixed(2)} %</span>`;
+        zone.append(ligne);
+      });
+    }
+  </script>
+</body>
+</html>

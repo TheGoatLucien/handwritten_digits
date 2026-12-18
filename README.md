@@ -10,6 +10,17 @@ Du perceptron au CNN : reconnaissance de chiffres manuscrits (MNIST).
 ### Installation
 ### Notebooks
 ### Application Flask
+Depuis la racine du dépôt, avec l'environnement virtuel activé :
+
+```
+flask --app app/app run
+```
+
+Puis ouvrir http://127.0.0.1:5000 et envoyer une image au format MNIST (28 × 28 pixels, chiffre blanc sur fond noir), par exemple `tests/images/7_0.png`. La page affiche le chiffre prédit et la probabilité de chacun des 10 chiffres. Le modèle `models/best.keras` est chargé une seule fois, au démarrage.
+
+La route `POST /predict` (champ de fichier `file`) répond aussi en JSON :
+`{"prediction": 7, "confiance": 0.9999, "probabilites": [10 nombres]}`, ou `{"erreur": "..."}` avec le code 400 si l'image manque, n'est pas lisible ou ne fait pas 28 × 28 pixels.
+
 ### Tests
 
 ## 4. Protocole
