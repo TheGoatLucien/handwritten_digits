@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr">
-<!-- Page d'accueil (jour 12) : un formulaire d'envoi de fichier + l'affichage du résultat.
-     Bonus (jour 13, fiche 24) : un <canvas> pour dessiner son chiffre. -->
+<!-- Page d'accueil (jours 12 et 13) : envoyer une image ou dessiner un chiffre,
+     puis afficher la prédiction et les 10 probabilités. -->
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,6 +11,8 @@
     h1 { font-size: 1.4rem; }
     form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 16px 0; }
     #apercu { width: 112px; height: 112px; image-rendering: pixelated; background: #000; display: none; }
+    h2 { font-size: 1.1rem; margin-top: 28px; }
+    canvas { border: 1px solid #888; touch-action: none; cursor: crosshair; display: block; margin: 12px 0; max-width: 100%; }
     .erreur { color: #b00020; font-weight: 600; }
     .chiffre { font-size: 3rem; font-weight: 700; margin: 0; }
     .barre { display: grid; grid-template-columns: 1.5em 1fr 4.5em; gap: 8px; align-items: center; margin: 3px 0; }
@@ -22,7 +24,9 @@
   </style>
 </head>
 <body>
-  <h1>Quel chiffre est sur l'image ?</h1>
+  <h1>Reconnaissance de chiffres manuscrits</h1>
+
+  <h2>Envoyer une image</h2>
   <p class="note">Envoie une image au format MNIST : 28 × 28 pixels, chiffre blanc sur fond noir.</p>
 
   <!-- Sans JavaScript, ce formulaire marche aussi : Flask renvoie alors cette page avec le résultat -->
@@ -32,9 +36,17 @@
   </form>
   <img id="apercu" alt="image envoyée">
 
-  <!-- Bonus (jour 13) : un <canvas> pour dessiner le chiffre viendra ici,
-       et enverra son image à la même route /predict -->
+  <h2>Ou dessiner un chiffre</h2>
+  <canvas id="cadre" width="280" height="280"></canvas>
+  <button id="envoyer-dessin">Prédire mon dessin</button>
+  <button id="effacer">Effacer</button>
+  <p>
+    <label><input type="checkbox" id="corrige" checked> prétraitement corrigé (cadrage et centrage comme MNIST)</label><br>
+    <label><input type="checkbox" id="enregistrer"> enregistrer ce dessin</label>,
+    <label>vrai chiffre : <input type="number" id="vrai-chiffre" min="0" max="9" style="width: 3.5em"></label>
+  </p>
 
+  <h2>Résultat</h2>
   <div id="resultat">
     {% if erreur %}
       <p class="erreur">{{ erreur }}</p>
@@ -52,6 +64,7 @@
     {% endif %}
   </div>
 
+  <script src="/static/dessin.js"></script>
   <script>
     // Avec JavaScript : on envoie le fichier sans recharger la page et on affiche la réponse JSON
     const formulaire = document.getElementById("formulaire");
@@ -63,19 +76,35 @@
       if (f) { apercu.src = URL.createObjectURL(f); apercu.style.display = "block"; }
     });
 
-    formulaire.addEventListener("submit", async (e) => {
-      e.preventDefault();
+    async function envoyer(route, donnees) {
       zone.textContent = "Calcul en cours…";
       try {
-        const reponse = await fetch("/predict", {
+        const reponse = await fetch(route, {
           method: "POST",
-          body: new FormData(formulaire),
+          body: donnees,
           headers: { "Accept": "application/json" },
         });
         afficher(await reponse.json());
       } catch {
         afficher({ erreur: "Le serveur ne répond pas." });
       }
+    }
+
+    formulaire.addEventListener("submit", (e) => {
+      e.preventDefault();
+      envoyer("/predict", new FormData(formulaire));
+    });
+
+    // Le cadre de dessin : l'image part vers /predict_dessin, qui la prépare comme MNIST
+    const cadre = creerCadre(document.getElementById("cadre"));
+    document.getElementById("effacer").addEventListener("click", cadre.effacer);
+    document.getElementById("envoyer-dessin").addEventListener("click", async () => {
+      const donnees = new FormData();
+      donnees.append("file", await cadre.image(), "dessin.png");
+      donnees.append("corrige", document.getElementById("corrige").checked ? "1" : "0");
+      donnees.append("enregistrer", document.getElementById("enregistrer").checked ? "1" : "0");
+      donnees.append("vrai_chiffre", document.getElementById("vrai-chiffre").value);
+      envoyer("/predict_dessin", donnees);
     });
 
     function afficher(donnees) {
@@ -91,6 +120,18 @@
         `<p>Le modèle pense que c'est un :</p>
          <p class="chiffre">${donnees.prediction}</p>
          <p>avec une probabilité de ${(100 * donnees.confiance).toFixed(2)} %</p>`);
+      if (donnees.image_preparee) {
+        zone.insertAdjacentHTML("beforeend",
+          `<p class="note">Ce que voit le modèle (28 × 28) :</p>
+           <img src="${donnees.image_preparee}" width="112" height="112" style="image-rendering: pixelated" alt="dessin préparé">`);
+      }
+      if (donnees.enregistre) {
+        // On vide le cadre, pour ne pas enregistrer deux fois le même dessin
+        cadre.effacer();
+        document.getElementById("vrai-chiffre").value = "";
+        zone.insertAdjacentHTML("beforeend",
+          `<p class="note">Dessin enregistré : ${donnees.enregistre} (${donnees.nb_dessins} au total)</p>`);
+      }
       donnees.probabilites.forEach((p, chiffre) => {
         const ligne = document.createElement("div");
         ligne.className = "barre" + (chiffre === donnees.prediction ? " gagnant" : "");

@@ -21,7 +21,16 @@ Puis ouvrir http://127.0.0.1:5000 et envoyer une image au format MNIST (28 × 28
 La route `POST /predict` (champ de fichier `file`) répond aussi en JSON :
 `{"prediction": 7, "confiance": 0.9999, "probabilites": [10 nombres]}`, ou `{"erreur": "..."}` avec le code 400 si l'image manque, n'est pas lisible ou ne fait pas 28 × 28 pixels.
 
+On peut aussi dessiner un chiffre à la souris dans la page (bonus). La case « prétraitement corrigé » recadre et centre le dessin comme une image MNIST ; la case « enregistrer ce dessin » le garde dans `data/dessins/`. Le notebook `notebooks/04_bonus_dessins.ipynb` mesure ensuite la précision sur ces dessins, avant et après correction.
+
 ### Tests
+Depuis la racine du dépôt, avec l'environnement virtuel activé :
+
+```
+pytest -v
+```
+
+Les tests vérifient que les images connues sont bien classées, que les entrées invalides sont refusées (code 400), que les 10 probabilités somment à 1, et que le dessin est bien préparé.
 
 ## 4. Protocole
 Découpage entraînement / validation / test, graines, versions.
